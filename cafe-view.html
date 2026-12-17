@@ -122,7 +122,8 @@ function buildHalfView(staff,dayData,y,m,fromDay,toDay){
     h+=`<th style="color:${col};background:${bg};min-width:30px;font-size:9pt">${d}<br><span style="font-size:7pt">${VIEW_DOW[dow]}${isH?'祝':''}</span></th>`;
   }
   h+='<th style="background:#f5f0e8">合計</th></tr></thead><tbody>';
-  staff.forEach(s=>{
+  const worked=s=>{for(let d=fromDay;d<=endDay;d++){const dt=vdd(dayData,vdk(y,m,d));if(dt.open!==false&&(dt.assignments||[]).some(a=>a.staffId===s.id&&a.role))return true;}return false;};
+  staff.filter(s=>!s.retired||worked(s)).forEach(s=>{
     let rt=0;
     h+=`<tr><td style="text-align:left;padding:3px 6px;font-weight:500;background:#f5f0e8;white-space:nowrap;font-size:9pt">${s.name}</td>`;
     for(let d=fromDay;d<=endDay;d++){
@@ -257,7 +258,8 @@ function renderWeekly(){
   dates.forEach((d,i)=>h+=`<th>${fmt(d)} ${DOW[i]}</th>`);
   h+='</tr></thead><tbody>';
 
-  staff.forEach(s=>{
+  const workedW=s=>dates.some(dt0=>{const key=dk(dt0.getFullYear(),dt0.getMonth(),dt0.getDate());const data=dd(key);return data&&data.open!==false&&(data.assignments||[]).some(a=>a.staffId===s.id&&a.role);});
+  staff.filter(s=>!s.retired||workedW(s)).forEach(s=>{
     h+=`<tr><td style="text-align:left;padding-left:10px;font-size:.72rem;font-weight:500;background:#f5f0e8">${s.name}</td>`;
     dates.forEach(d=>{
       const key=dk(d.getFullYear(),d.getMonth(),d.getDate());

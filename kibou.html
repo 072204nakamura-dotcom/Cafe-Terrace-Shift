@@ -150,8 +150,8 @@ function canEdit(){return editable&&isTarget();}
 const wishCache={};
 function dk(d){return vKey()+'-'+String(d).padStart(2,'0');}
 function shortName(s){return (s.name||'').split(/\s|　/)[0];}
-function lunchStaffCount(){return staff.filter(s=>s.lunchOk!==false).length;}
-function dinnerStaffCount(){return staff.filter(s=>s.dinnerOk!==false).length;}
+function lunchStaffCount(){return staff.filter(s=>!s.retired&&s.lunchOk!==false).length;}
+function dinnerStaffCount(){return staff.filter(s=>!s.retired&&s.dinnerOk!==false).length;}
 
 // ── データ読み込み ──
 async function loadAll(showMsg){
@@ -216,8 +216,8 @@ async function moveMonth(delta){
 function buildWhoSel(){
   const sel=document.getElementById('whoSel');
   const saved=localStorage.getItem('kibouWho');
-  sel.innerHTML='<option value="">— 選んでください —</option>'+staff.map(s=>`<option value="${s.id}" ${saved==String(s.id)?'selected':''}>${s.name}</option>`).join('');
-  if(saved&&staff.find(s=>String(s.id)===saved)&&!who){who=staff.find(s=>String(s.id)===saved);applyMine();}
+  sel.innerHTML='<option value="">— 選んでください —</option>'+staff.filter(s=>!s.retired).map(s=>`<option value="${s.id}" ${saved==String(s.id)?'selected':''}>${s.name}</option>`).join('');
+  if(saved&&staff.find(s=>String(s.id)===saved&&!s.retired)&&!who){who=staff.find(s=>String(s.id)===saved);applyMine();}
   updateDeadlineBox();
   updateSaveBtn();
 }
@@ -292,7 +292,7 @@ function renderList(){
     h+=`<th class="${cls}">${d2}<br><span style="font-weight:400">${'日月火水木金土'[dow]}</span></th>`;
   }
   h+='<th>希望数</th></tr></thead><tbody>';
-  staff.forEach(s=>{
+  staff.filter(s=>!s.retired).forEach(s=>{
     let cnt=0;
     h+=`<tr><td class="nm">${shortName(s)}${who&&s.id===who.id&&isTarget()?' ✏':''}</td>`;
     for(let d2=1;d2<=days;d2++){
@@ -311,7 +311,7 @@ function renderList(){
   for(let d2=1;d2<=days;d2++){
     const key=dk(d2), dow=new Date(vY,vM,d2).getDay(), isHol=JP_HOL.has(key);
     const req=(dow===0||dow===6||isHol)?REQ_WKHOL:REQ_WEEKDAY;
-    const off=staff.filter(s=>s.lunchOk!==false&&['lunch','both'].includes(stateOf(s,key))).length;
+    const off=staff.filter(s=>!s.retired&&s.lunchOk!==false&&['lunch','both'].includes(stateOf(s,key))).length;
     const avail=lTotal-off;
     h+=`<td class="${avail<req?'short':''}">${avail}</td>`;
   }
@@ -335,7 +335,7 @@ function render(){
     const req=(dow===0||dow===6||isHol)?REQ_WKHOL:REQ_WEEKDAY;
     // この日の全員の希望（自分の未保存分も反映して表示）
     const dayWish=[];
-    staff.forEach(s=>{
+    staff.filter(s=>!s.retired).forEach(s=>{
       let st=null;
       if(who&&s.id===who.id&&isTarget()){ st=myDays[key]||null; }
       else{ const w=wishes.find(x=>x.staffId===s.id); st=w?(w.days[key]||null):null; }

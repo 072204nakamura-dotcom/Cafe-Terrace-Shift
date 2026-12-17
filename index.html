@@ -540,6 +540,7 @@ function isAvail(s,key){return s.avail[key]!==false;}
 // スタッフの基本設定：昼/夜に出勤できるか（未設定=true）
 function sessOk(s){return sessMode==='dinner' ? s.dinnerOk!==false : s.lunchOk!==false;}
 function availSess(s,key){
+  if(s.retired) return false; // 退職者は配置候補に出さない
   if(!sessOk(s)) return false;
   if(s.avail&&s.avail[key]===false) return false; // 終日✕
   const m=sessMode==='dinner'?(s.availD||{}):(s.availL||{}); // セッション別✕
@@ -702,6 +703,7 @@ function syncAlertConfUI(){
     document.getElementById('confFuyo').value=Math.round(alertConf.fuyoRatio*100);
   }catch(e){}
 }
+function retShow(s){return !s.retired||countDays(s.id)>0;} // 退職者はその月に勤務があれば表示
 function countDays(staffId){
   const y=curY,m=curM,n=new Date(y,m+1,0).getDate();
   let c=0;
@@ -845,7 +847,7 @@ function renderModalBody(key,d,dow){
   const data=dd(key);
   // avail = all staff whose avail[key] !== false
   const avail=staff.filter(s=>availSess(s,key));
-  const unavail=staff.filter(s=>!availSess(s,key));
+  const unavail=staff.filter(s=>!s.retired&&!availSess(s,key));
 
   let h='';
 
@@ -1150,7 +1152,7 @@ h2+=`<td></td>`;
 // LINE
 // ============================================================
 function updatePasteStaff(){
-  document.getElementById('pasteStaff').innerHTML=staff.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  document.getElementById('pasteStaff').innerHTML=staff.filter(s=>!s.retired).map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 }
 function parseLine(){
   const sid=parseInt(document.getElementById('pasteStaff').value);
@@ -1415,11 +1417,13 @@ function renderStaff(){
     }).join('');
     div.setAttribute('draggable','true');
     div.dataset.staffId=s.id;
+    if(s.retired)div.style.opacity='.55';
     div.innerHTML=`
       <div class="schdr">
         <span class="drag-handle" title="ドラッグで並び替え">☰</span>
 
         <input class="scname" value="${s.name}" onchange="updSt(${s.id},'name',this.value);renderCal()">
+        ${s.retired?'<span style="background:#999;color:#fff;border-radius:5px;padding:2px 7px;font-size:.6rem;font-weight:700;flex-shrink:0">退職</span>':''}
         <button class="delbtn" onclick="delStaff(${s.id})">削除</button>
       </div>
       <div style="display:flex;gap:6px;margin-bottom:7px">
@@ -1432,6 +1436,7 @@ function renderStaff(){
         ${alertBadge(s.id,curY,curM)}
         <label style="display:flex;align-items:center;gap:3px;cursor:pointer"><input type="checkbox" ${s.student?'checked':''} onchange="updSt(${s.id},'student',this.checked);renderStaff()">学生</label>
         <label style="display:flex;align-items:center;gap:3px;cursor:pointer"><input type="checkbox" ${s.fuyo?'checked':''} onchange="updSt(${s.id},'fuyo',this.checked);renderStaff()">扶養内希望</label>
+        <label style="display:flex;align-items:center;gap:3px;cursor:pointer;color:#c03030"><input type="checkbox" ${s.retired?'checked':''} onchange="updSt(${s.id},'retired',this.checked);renderStaff();updatePasteStaff();renderCal()">退職</label>
       </div>
 
       <div class="sgrid">
@@ -1862,7 +1867,7 @@ function buildHalfTable(y, m, fromDay, toDay){
   h+='</tr></thead><tbody>';
 
   // 各スタッフ行
-  staff.forEach(s=>{
+  staff.filter(retShow).forEach(s=>{
     let rowTotal=0;
     h+=`<tr><td style="text-align:left;padding:3px 6px;font-weight:500;background:#f5f0e8;white-space:nowrap;overflow:hidden;font-size:9pt">${s.name}</td>`;
     for(let d=fromDay;d<=endDay;d++){
@@ -2073,11 +2078,11 @@ function renderMonthlyMatrix(y,m,daysIn){
   }
 
   h+=`<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:12px">`;
-  h+=`<div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">営業日：${openDays.length}日　スタッフ：${staff.length}人</div>`;
+  h+=`<div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">営業日：${openDays.length}日　スタッフ：${staff.filter(s=>!s.retired).length}人</div>`;
 
   // スタッフ別出勤合計
   h+=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">`;
-  staff.forEach(s=>{
+  staff.filter(retShow).forEach(s=>{
     const cnt=countDays(s.id);
     const max=s.maxDays||20;
     const pct=Math.round(cnt/max*100);
@@ -2113,7 +2118,7 @@ function renderMonthlyMatrix(y,m,daysIn){
   h+=`</tr></thead><tbody>`;
 
   // 各スタッフ行（このセッションに出勤できる人だけ表示）
-  staff.filter(s=>sessOk(s)).forEach(s=>{
+  staff.filter(s=>sessOk(s)&&retShow(s)).forEach(s=>{
     let rowTotal=0;
     h+=`<tr>`;
     h+=`<td style="background:var(--surface2);padding:5px 8px;font-weight:500;position:sticky;left:0;border:1px solid var(--border);white-space:nowrap">${s.name}</td>`;
@@ -2249,7 +2254,7 @@ function renderUnused(y,m,daysIn){
   h+=`<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 14px">`;
   h+=`<div style="font-size:.75rem;font-weight:700;color:var(--accent);margin-bottom:8px">👤 スタッフ別：出勤可能だが未アサインの日</div>`;
 
-  staff.forEach(s=>{
+  staff.filter(s=>!s.retired).forEach(s=>{
     const unusedDays=[];
     for(let d=1;d<=daysIn;d++){
       const key=dk(y,m,d);
